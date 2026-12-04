@@ -25,11 +25,11 @@ flowchart LR
         ua
         aa
     end
-    ua -->|REST, JWT| be["backend<br/>Go, Gin"]
-    aa -->|REST, JWT| be
-    cli["cli-tool"] -->|REST| be
-    be --> pg[("PostgreSQL<br/>users, wallets, history,<br/>requests, audit log")]
-    be --> rd[("Redis<br/>sessions, rate limits,<br/>RBAC sync, node ids")]
+    ua --> be["backend<br/>Go, Gin"]
+    aa --> be
+    cli["cli-tool"] --> be
+    be --> pg[(PostgreSQL)]
+    be --> rd[(Redis)]
     be -.->|logs| fb["Fluent Bit"]
     fb -.-> lk["Loki"]
     lk -.-> gf["Grafana"]
