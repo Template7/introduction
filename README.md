@@ -41,7 +41,7 @@ Helm chart; locally, the chart also runs PostgreSQL and Redis in the cluster.
 | Repo | What |
 |:-----|:-----|
 | [backend](https://github.com/Template7/backend) | The REST API: auth (JWT access tokens, rotating refresh tokens, sessions), users and the single admin, wallets, transfers, deposit and withdraw requests, audit log, admin dashboard. Go, Gin, PostgreSQL, Redis, Casbin; Swagger docs. |
-| [frontend](https://github.com/Template7/frontend) (private) | Two web apps on the backend's API: the user app and the admin app, kept apart so the admin one can be locked down. React, TypeScript, Vite. |
+| [frontend](https://github.com/Template7/frontend) | Two web apps on the backend's API: the user app and the admin app, kept apart so the admin one can be locked down. React, TypeScript, Vite. |
 | [deployment](https://github.com/Template7/deployment) | Helm chart for the backend (production defaults, a local values file), plus the Fluent Bit → Loki → Grafana log stack. |
 | [cli-tool](https://github.com/Template7/cli-tool) | `template7-cli`: creates, funds and deletes test users, runs a demo and a random-traffic simulation through the API. |
 | [common](https://github.com/Template7/common) | Go packages shared by the services: the structured logger (with trace ids) and the Redis client. |
