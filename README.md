@@ -15,6 +15,30 @@ reads the audit log. The point is less the wallet than what surrounds it: authen
 sessions, RBAC, rate limits, idempotent money calls, migrations, tests against real databases,
 CI, container images and a Helm chart.
 
+[See it](#see-it) · [Overall design](#overall-design) · [Repos](#repos) · [Try it locally](#try-it-locally)
+
+## See it
+
+### User app
+
+Check balances and history, send money to another wallet, and ask for a deposit.
+
+![User app: wallet history, a transfer, then a deposit request that waits for review](resource/readme/user-app.gif)
+
+### Admin app
+
+Watch the dashboard, approve or reject requests, look into a user's wallet, and read the audit
+log of every admin action.
+
+![Admin app: dashboard, approving and rejecting deposit requests, a user's wallet, the audit log](resource/readme/admin-app.gif)
+
+### Logs
+
+The backend writes JSON logs, which Fluent Bit ships to Loki. In Grafana: start from everything,
+narrow to the rejected requests, then follow one request by its trace id.
+
+![Grafana Explore: all backend logs, only rejected requests, then one request by trace id](resource/readme/logs.gif)
+
 ## Overall design
 
 ```mermaid
@@ -27,6 +51,8 @@ flowchart LR
     end
     ua --> be["backend<br/>Go, Gin"]
     aa --> be
+    ua -.-> cb["chatbot<br/>(optional)"]
+    cb -.-> be
     cli["cli-tool"] --> be
     be --> pg[(PostgreSQL)]
     be --> rd[(Redis)]
@@ -36,32 +62,62 @@ flowchart LR
 ```
 
 Everything runs on Kubernetes from the [deployment](https://github.com/Template7/deployment)
-Helm chart; locally, the chart also runs PostgreSQL and Redis in the cluster.
+Helm charts; locally, the backend chart also runs PostgreSQL and Redis in the cluster. Dotted
+lines are optional parts: the log stack and the assistant.
+
+## Repos
 
 | Repo | What |
 |:-----|:-----|
 | [backend](https://github.com/Template7/backend) | The REST API: auth (JWT access tokens, rotating refresh tokens, sessions), users and the single admin, wallets, transfers, deposit and withdraw requests, audit log, admin dashboard. Go, Gin, PostgreSQL, Redis, Casbin; Swagger docs. |
 | [frontend](https://github.com/Template7/frontend) | Two web apps on the backend's API: the user app and the admin app, kept apart so the admin one can be locked down. React, TypeScript, Vite. |
-| [deployment](https://github.com/Template7/deployment) | Helm chart for the backend (production defaults, a local values file), plus the Fluent Bit → Loki → Grafana log stack. |
+| [chatbot](https://github.com/Template7/chatbot) | Optional AI assistant in the user app, running on Claude. It reads with the user's own token and only drafts transfers and requests; nothing is sent until the user confirms. Go. |
+| [deployment](https://github.com/Template7/deployment) | Helm charts for the backend (production defaults, a local values file) and the chatbot, plus the Fluent Bit → Loki → Grafana log stack. |
 | [cli-tool](https://github.com/Template7/cli-tool) | `template7-cli`: creates, funds and deletes test users, runs a demo and a random-traffic simulation through the API. |
 | [common](https://github.com/Template7/common) | Go packages shared by the services: the structured logger (with trace ids) and the Redis client. |
 | [protobuf](https://github.com/Template7/protobuf) | Protocol buffer definitions shared by the services (roles, account status, currencies) and the Go code generated from them. |
 
 ## Try it locally
 
-Needs a local Kubernetes (OrbStack, Docker Desktop or kind) and Helm.
+Needs a local Kubernetes (OrbStack, Docker Desktop or kind) and Helm; Go for the test data, and
+Node 24 for the web apps.
+
+**1. Backend**, with PostgreSQL and Redis, on http://localhost:31080 (Swagger at
+[`/swagger/index.html`](http://localhost:31080/swagger/index.html)):
 
 ```sh
-# the backend, with PostgreSQL and Redis, on http://localhost:31080
 git clone https://github.com/Template7/deployment && cd deployment
 helm upgrade --install backend ./backend -f ./backend/values/local.yaml -n template7 --create-namespace
+kubectl -n template7 rollout status deploy/backend
 
 # the admin account (once; asks for the password)
 kubectl -n template7 exec -it deploy/backend -- ./backend create-admin --username admin
+```
 
-# some users and traffic
+**2. Some users and traffic** (asks for the admin password):
+
+```sh
 go install github.com/Template7/cli-tool/cmd/template7-cli@latest
 template7-cli users create -n 5 && template7-cli demo
+```
+
+**3. Web apps**, from the directory you keep your checkouts in:
+
+```sh
+git clone https://github.com/Template7/frontend && cd frontend
+corepack enable && pnpm install
+export BACKEND_URL=http://localhost:31080
+pnpm dev:user     # http://localhost:5180, sign in as fakeuser001 / fake-password
+pnpm dev:admin    # http://localhost:5181, in a second terminal (export BACKEND_URL there too)
+```
+
+**4. Logs** (optional): install Loki, Grafana and Fluent Bit as described in
+[deployment → Logging](https://github.com/Template7/deployment#logging-optional), then open
+Grafana's Explore and try:
+
+```logql
+{job="backend"} |= "request rejected" | json | line_format "{{.status}} {{.method}} {{.path}} {{.error}}"
+{job="backend"} | json | traceId="..."
 ```
 
 Each repo's README has the details: configuration, API notes, development and CI.
