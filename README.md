@@ -32,6 +32,31 @@ log of every admin action.
 
 ![Admin app: dashboard, approving and rejecting deposit requests, a user's wallet, the audit log](resource/readme/admin-app.gif)
 
+### Assistant
+
+Both apps have an optional chat assistant. It looks things up and prepares actions, but never
+carries them out: each one appears as a card, and nothing is sent until you confirm it.
+
+**For users:** ask about balances, history and requests, or have it prepare a transfer, a deposit
+request or a withdraw request.
+
+![User app assistant: checking a balance, then confirming a transfer and a deposit request it prepared](resource/readme/user-assistant.gif)
+
+**For the admin:** ask about the dashboard, users, wallets, requests and the audit log, or have it
+prepare an approval, a rejection (with the reason the user will see) or an account status change.
+
+![Admin app assistant: listing pending deposits, then confirming an approval and a rejection it prepared](resource/readme/admin-assistant.gif)
+
+Some things to ask:
+
+| As a user | As the admin |
+|:----------|:-------------|
+| "Show my last 5 transactions" | "Which deposit requests are pending?" |
+| "Send 85 usd to `<wallet id>` for concert tickets" | "Approve alice's 500 usd deposit" |
+| "Request a 500 usd deposit, note: bank ref 77142" | "Reject bob's: no matching bank transfer" |
+
+(The waits for the model's replies are shortened in the recordings.)
+
 ### Logs
 
 The backend writes JSON logs, which Fluent Bit ships to Loki. In Grafana: start from everything,
@@ -52,6 +77,7 @@ flowchart LR
     ua --> be["backend<br/>Go, Gin"]
     aa --> be
     ua -.-> cb["chatbot<br/>(optional)"]
+    aa -.-> cb
     cb -.-> be
     cli["cli-tool"] --> be
     be --> pg[(PostgreSQL)]
@@ -71,7 +97,7 @@ lines are optional parts: the log stack and the assistant.
 |:-----|:-----|
 | [backend](https://github.com/Template7/backend) | The REST API: auth (JWT access tokens, rotating refresh tokens, sessions), users and the single admin, wallets, transfers, deposit and withdraw requests, audit log, admin dashboard. Go, Gin, PostgreSQL, Redis, Casbin; Swagger docs. |
 | [frontend](https://github.com/Template7/frontend) | Two web apps on the backend's API: the user app and the admin app, kept apart so the admin one can be locked down. React, TypeScript, Vite. |
-| [chatbot](https://github.com/Template7/chatbot) | Optional AI assistant in the user app, running on Claude. It reads with the user's own token and only drafts transfers and requests; nothing is sent until the user confirms. Go. |
+| [chatbot](https://github.com/Template7/chatbot) | Optional AI assistant in both apps, running on Claude or Gemini. It reads with the signed-in user's or admin's own token and only drafts actions (transfers and requests; approvals, rejections and account status changes); nothing is sent until they confirm. Go. |
 | [deployment](https://github.com/Template7/deployment) | Helm charts for the backend (production defaults, a local values file) and the chatbot, plus the Fluent Bit → Loki → Grafana log stack. |
 | [cli-tool](https://github.com/Template7/cli-tool) | `template7-cli`: creates, funds and deletes test users, runs a demo and a random-traffic simulation through the API. |
 | [common](https://github.com/Template7/common) | Go packages shared by the services: the structured logger (with trace ids) and the Redis client. |
@@ -119,5 +145,9 @@ Grafana's Explore and try:
 {job="backend"} |= "request rejected" | json | line_format "{{.status}} {{.method}} {{.path}} {{.error}}"
 {job="backend"} | json | traceId="..."
 ```
+
+**5. Assistant** (optional): needs a Claude or Gemini API key. Install it as described in
+[deployment → Chatbot](https://github.com/Template7/deployment#chatbot-optional); it listens on
+http://localhost:8090, where both dev servers look for it. Then open **✦ Assistant** in either app.
 
 Each repo's README has the details: configuration, API notes, development and CI.
