@@ -95,7 +95,7 @@ lines are optional parts: the log stack and the assistant.
 
 | Repo | What |
 |:-----|:-----|
-| [backend](https://github.com/Template7/backend) | The REST API: auth (JWT access tokens, rotating refresh tokens, sessions), users and the single admin, wallets, transfers, deposit and withdraw requests, audit log, admin dashboard. Go, Gin, PostgreSQL, Redis, Casbin; Swagger docs. |
+| [backend](https://github.com/Template7/backend) | The REST API: auth (JWT access tokens, rotating refresh tokens, sessions; Google sign-in for the admin), users and the single admin, wallets, transfers, deposit and withdraw requests, audit log, admin dashboard. Go, Gin, PostgreSQL, Redis, Casbin; Swagger docs. |
 | [frontend](https://github.com/Template7/frontend) | Two web apps on the backend's API: the user app and the admin app, kept apart so the admin one can be locked down. React, TypeScript, Vite. |
 | [chatbot](https://github.com/Template7/chatbot) | Optional AI assistant in both apps, running on Claude or Gemini. It reads with the signed-in user's or admin's own token and only drafts actions (transfers and requests; approvals, rejections and account status changes); nothing is sent until they confirm. Go. |
 | [deployment](https://github.com/Template7/deployment) | Helm charts for the backend (production defaults, a local values file) and the chatbot, plus the Fluent Bit → Loki → Grafana log stack. |
@@ -106,24 +106,35 @@ lines are optional parts: the log stack and the assistant.
 ## Try it locally
 
 Needs a local Kubernetes (OrbStack, Docker Desktop or kind) and Helm; Go for the test data, and
-Node 24 for the web apps.
+Node 24 for the web apps. The admin signs in with Google only, so you also need an OAuth client:
+in the [Google Cloud console](https://console.cloud.google.com/auth/clients), create one of type
+**Web application** with these authorized redirect URIs (the trailing slashes matter), and copy
+its client ID. The client secret isn't used.
+
+- `http://localhost:5181/` for the admin app
+- `http://localhost:8765/` for `template7-cli`
+
+While the consent screen is in testing, add your Google account there as a test user.
 
 **1. Backend**, with PostgreSQL and Redis, on http://localhost:31080 (Swagger at
 [`/swagger/index.html`](http://localhost:31080/swagger/index.html)):
 
 ```sh
 git clone https://github.com/Template7/deployment && cd deployment
-helm upgrade --install backend ./backend -f ./backend/values/local.yaml -n template7 --create-namespace
+helm upgrade --install backend ./backend -f ./backend/values/local.yaml -n template7 --create-namespace \
+  --set config.auth.google.clientId=<client id> \
+  --set 'config.auth.google.adminEmails={you@gmail.com}'
 kubectl -n template7 rollout status deploy/backend
 
-# the admin account (once; asks for the password)
-kubectl -n template7 exec -it deploy/backend -- ./backend create-admin --username admin
+# the admin account (once)
+kubectl -n template7 exec deploy/backend -- ./backend create-admin --username admin
 ```
 
-**2. Some users and traffic** (asks for the admin password):
+**2. Some users and traffic** (`login` opens the browser to sign in as the admin):
 
 ```sh
 go install github.com/Template7/cli-tool/cmd/template7-cli@latest
+template7-cli login
 template7-cli users create -n 5 && template7-cli demo
 ```
 
@@ -134,7 +145,7 @@ git clone https://github.com/Template7/frontend && cd frontend
 corepack enable && pnpm install
 export BACKEND_URL=http://localhost:31080
 pnpm dev:user     # http://localhost:5180, sign in as fakeuser001 / fake-password
-pnpm dev:admin    # http://localhost:5181, in a second terminal (export BACKEND_URL there too)
+pnpm dev:admin    # http://localhost:5181, sign in with Google; in a second terminal (export BACKEND_URL there too)
 ```
 
 **4. Logs** (optional): install Loki, Grafana and Fluent Bit as described in
